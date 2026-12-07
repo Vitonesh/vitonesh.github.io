@@ -433,6 +433,15 @@ h1, h2, h3, p { margin: 0; }
 
 /* ---------- rails and cards ---------- */
 .section-block { margin-top: 28px; }
+.section-block--partner {
+  margin-top: 30px;
+  border: 1px dashed rgba(246, 197, 107, .34);
+  border-radius: 20px;
+  padding: 14px 12px 4px;
+  background: linear-gradient(170deg, rgba(30, 26, 12, .28), rgba(10, 14, 24, .2));
+}
+.section-block--partner .section__sub { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.section-block--partner .badge--source { font-size: 9px; padding: 3px 7px; }
 .rail {
   display: flex;
   gap: 12px;
@@ -467,6 +476,8 @@ h1, h2, h3, p { margin: 0; }
 }
 .card:hover { transform: translateY(-4px); border-color: rgba(246, 197, 107, .32); box-shadow: 0 18px 40px rgba(0, 0, 0, .35); }
 .card:active { transform: scale(.985); }
+.card--partner { border-color: rgba(246, 197, 107, .38); }
+.card--partner:hover { border-color: rgba(246, 197, 107, .7); }
 .card__media {
   position: relative;
   aspect-ratio: 4 / 5;

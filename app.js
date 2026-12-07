@@ -8,6 +8,7 @@
     old: p.old ? Number(p.old) : null,
     rating: p.rating ? Number(p.rating) : null
   }));
+  const PARTNERS = window.NP_PARTNERS || [];
 
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -167,7 +168,40 @@
           <button class="link" type="button" data-cat="${esc(s.cat)}">Все <svg class="ic"><use href="#i-chevron"/></svg></button>
         </div>
         <div class="rail">${s.items.map(cardHTML).join('')}</div>
+      </section>`).join('') + partnerSectionsHTML();
+  }
+
+  function partnerSectionsHTML() {
+    const bySource = (src) => PARTNERS.filter((p) => p.source === src);
+    const rows = [
+      { title: 'Хиты AliExpress к Новому году', sub: 'Гирлянды, игрушки и гаджеты с доставкой', items: bySource('AliExpress') },
+      { title: 'GroupPrice: подарки со скидками до 90%', sub: 'Новогодние наборы и категории, которые дешевле маркетплейсов', items: bySource('GroupPrice') },
+      { title: 'Joom: мелочи для дома и ухода', sub: 'Недорогие находки для уюта и настроения', items: bySource('Joom') }
+    ].filter((r) => r.items.length);
+    return rows.map((r) => `
+      <section class="section-block section-block--partner">
+        <div class="section__head">
+          <div><h2>${esc(r.title)}</h2><p class="section__sub">${esc(r.sub)}<span class="badge badge--source">партнёрские ссылки</span></p></div>
+        </div>
+        <div class="rail">${r.items.map(partnerCardHTML).join('')}</div>
       </section>`).join('');
+  }
+
+  function partnerCardHTML(p) {
+    return `
+      <article class="card card--partner" data-partner="${esc(p.id)}" tabindex="0" role="button" aria-label="${esc(p.title)}">
+        <div class="card__media">
+          <div class="card__fallback"><svg class="ic"><use href="#i-gift"/></svg></div>
+          <img class="card__img" src="${esc(p.img || '')}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">
+          <div class="card__badges"><span class="badge badge--source">${esc(p.source)}</span></div>
+        </div>
+        <div class="card__body">
+          <span class="card__source">Партнёрка</span>
+          <h3 class="card__title">${esc(p.title)}</h3>
+          <div class="card__meta"><span class="card__rating"><svg class="ic"><use href="#i-star"/></svg> выгодно</span></div>
+          <div class="card__price"><b>${esc(p.price)}</b></div>
+        </div>
+      </article>`;
   }
 
   function renderCatalog() {
@@ -552,6 +586,9 @@
 
       const open = e.target.closest('[data-open]');
       if (open) { e.preventDefault(); openProduct(open.dataset.open); return; }
+
+      const partner = e.target.closest('[data-partner]');
+      if (partner) { e.preventDefault(); const p = PARTNERS.find((x) => x.id === partner.dataset.partner); if (p) openLink(p.href); return; }
 
       const nav = e.target.closest('[data-nav]');
       if (nav) { e.preventDefault(); showView(nav.dataset.nav); return; }
