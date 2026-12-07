@@ -1,5 +1,4 @@
 :root {
-  
   --bg: #060a14;
   --bg-2: #0a1020;
   --panel: #0e1728;
@@ -568,6 +567,8 @@ h1, h2, h3, p { margin: 0; }
 .card__price { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
 .card__price b { font-size: 16px; font-weight: 800; letter-spacing: -.4px; }
 .card__price s { font-size: 10.5px; color: var(--muted-2); }
+.card__cheaper { display: flex; flex-wrap: wrap; gap: 4px 6px; font-size: 10px; color: var(--muted); line-height: 1.35; }
+.card__cheaper-tag { color: #0a7d33; font-weight: 700; }
 
 /* ---------- catalog ---------- */
 .view__head { align-items: center; margin-top: 10px; }

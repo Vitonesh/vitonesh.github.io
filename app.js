@@ -114,6 +114,7 @@
             ${p.rating ? `<span class="card__rating"><svg class="ic"><use href="#i-star"/></svg>${p.rating.toFixed(1)}</span>` : '<span class="card__rating">Выбор редакции</span>'}
           </div>
           <div class="card__price"><b>${money(p.price)}</b>${p.old ? `<s>${money(p.old)}</s>` : ''}</div>
+          ${p.altPrices && p.altPrices.length ? `<div class="card__cheaper">ещё ${p.altPrices.map((a) => `${esc(a.source)} ${money(a.price)}`).join(' · ')} <span class="card__cheaper-tag">где выгоднее</span></div>` : ''}
         </div>
       </article>`;
   }
