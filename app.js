@@ -815,6 +815,23 @@
     bind();
     initSnow();
     showView('home');
+    // SEO/шаринг: открываем прямо по ?cat= или ?q=
+    try {
+      const params = new URLSearchParams(location.search);
+      const q = params.get('q');
+      const cat = params.get('cat');
+      if (q) {
+        state.view = 'catalog';
+        state.category = 'Все';
+        state.query = q;
+        const ip = $('#searchInput');
+        if (ip) ip.value = q;
+        renderSearch(q);
+        showView('catalog');
+      } else if (cat) {
+        openCatalog(cat);
+      }
+    } catch (e) {}
     setTimeout(maybeShowPromo, 450);
     if (window.WebApp && window.WebApp.initDataUnsafe && window.WebApp.initDataUnsafe.user) {
       const user = window.WebApp.initDataUnsafe.user;
