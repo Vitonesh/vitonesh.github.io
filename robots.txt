@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://vitonesh.github.io/sitemap.xml
