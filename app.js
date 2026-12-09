@@ -6,13 +6,14 @@
       id: raw[0], title: raw[1], price: raw[2], old: raw[3], rating: raw[4], reviews: raw[5],
       img: raw[6], href: raw[7], source: raw[8], category: raw[9],
       altPrices: Array.isArray(raw[10]) ? raw[10].map((a) => ({ source: a[0], price: a[1], href: a[2] })) : undefined,
-      tags: Array.isArray(raw[11]) ? raw[11] : undefined
+      tags: Array.isArray(raw[11]) ? raw[11] : undefined,
+      best: Array.isArray(raw[12]) ? { source: raw[12][0], price: raw[12][1], href: raw[12][2] } : undefined
     } : raw);
     return {
       ...p,
       id: p.id || 'p' + i,
-      price: Number(p.price) || 0,
-      old: p.old ? Number(p.old) : null,
+      price: Math.max(0, Number(p.price) || 0),
+      old: p.old && Number(p.old) > Number(p.price) ? Number(p.old) : null,
       rating: p.rating ? Number(p.rating) : null
     };
   });
@@ -103,13 +104,16 @@
   function cardHTML(p) {
     const d = discount(p);
     const fav = isFav(p.id);
+    const best = p.best && p.best.source !== p.source && p.best.price < p.price;
+    const savePct = best ? Math.round((1 - p.best.price / p.price) * 100) : 0;
     return `
-      <article class="card" data-open="${p.id}" tabindex="0" role="button" aria-label="${esc(p.title)}">
+      <article class="card ${best ? 'is-best' : ''}" data-open="${p.id}" tabindex="0" role="button" aria-label="${esc(p.title)}">
         <div class="card__media">
           <div class="card__fallback"><svg class="ic"><use href="#i-gift"/></svg></div>
           <img class="card__img" src="${esc(p.img || '')}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">
           <div class="card__badges">
             ${d ? `<span class="badge badge--discount">−${d}%</span>` : ''}
+            ${best ? `<span class="badge badge--best">выгодно −${savePct}%</span>` : ''}
             <span class="badge badge--source ${sourceClass(p)}">${esc(p.source)}</span>
           </div>
           <button class="card__fav ${fav ? 'is-active' : ''}" type="button" data-fav="${p.id}" aria-label="${fav ? 'Убрать из избранного' : 'В избранное'}" aria-pressed="${fav}">
@@ -124,7 +128,8 @@
             ${p.rating ? `<span class="card__rating"><svg class="ic"><use href="#i-star"/></svg>${p.rating.toFixed(1)}</span>` : '<span class="card__rating">Выбор редакции</span>'}
           </div>
           <div class="card__price"><b>${money(p.price)}</b>${p.old ? `<s>${money(p.old)}</s>` : ''}</div>
-          ${p.altPrices && p.altPrices.length ? `<div class="card__cheaper">ещё ${p.altPrices.map((a) => `${esc(a.source)} ${money(a.price)}`).join(' · ')} <span class="card__cheaper-tag">где выгоднее</span></div>` : ''}
+          ${best ? `<div class="card__best">Лучшая цена у <b>${esc(p.best.source)}</b> — ${money(p.best.price)} <span class="card__cheaper-tag">где выгоднее</span></div>` : ''}
+          ${!best && p.altPrices && p.altPrices.length ? `<div class="card__cheaper">ещё ${p.altPrices.slice(0, 2).map((a) => `${esc(a.source)} ${money(a.price)}`).join(' · ')} <span class="card__cheaper-tag">где выгоднее</span></div>` : ''}
         </div>
       </article>`;
   }
@@ -132,6 +137,7 @@
   function renderGrid(el, items, limit) {
     const n = limit || 40;
     el.innerHTML = items.slice(0, n).map(cardHTML).join('');
+    staggerCards(el);
     const btn = $('#loadMore');
     if (btn) {
       btn.hidden = items.length <= n;
@@ -166,6 +172,26 @@
 
   function renderHome() {
     $('#statCount').textContent = PRODUCTS.length;
+    // — Радар выгоды: сколько реально можно сэкономить —
+    let savings = 0, cheaperCount = 0;
+    PRODUCTS.forEach((p) => {
+      if (p.best && p.best.source !== p.source && p.best.price < p.price) {
+        savings += p.price - p.best.price;
+        cheaperCount++;
+      } else if (p.altPrices && p.altPrices.length) {
+        const m = p.altPrices.reduce((acc, x) => (x.price < p.price && x.price < acc ? x.price : acc), p.price);
+        if (m < p.price) { savings += p.price - m; cheaperCount++; }
+      }
+    });
+    const radar = $('#radar');
+    if (radar) {
+      radar.innerHTML = `<span class="radar__icon"><svg class="ic"><use href="#i-spark"/></svg></span>
+        <div class="radar__text">
+          <b>${money(savings)}</b>
+          <span>можно сэкономить на <b>${cheaperCount}</b> товарах — мы нашли дешевле</span>
+        </div>`;
+      radar.hidden = cheaperCount === 0;
+    }
     $('#categoryChips').innerHTML = chipsHTML('Все', 'cat');
     const sections = [
       { title: 'Хиты до 1 000 ₽', sub: 'Максимум впечатления за минимум', items: PRODUCTS.filter((p) => p.price <= 1000).sort((a, b) => (b.rating || 0) - (a.rating || 0)).slice(0, 12), cat: 'Все' },
@@ -323,6 +349,10 @@
       }
     });
     if (state.view === 'favorites') renderFavorites();
+    if (isFav(id)) {
+      const rect = btn ? btn.getBoundingClientRect() : null;
+      confetti(rect ? rect.left + rect.width / 2 : undefined, rect ? rect.top : undefined);
+    }
     toast(isFav(id) ? 'Добавили в вишлист' : 'Убрали из вишлиста');
   }
 
@@ -358,6 +388,19 @@
     const p = byId(id);
     if (!p) return;
     const d = discount(p);
+    const all = [{ source: p.source, price: p.price, href: p.href }].concat(p.altPrices || []);
+    const sorted = all.filter((x) => x.price > 0).sort((a, b) => a.price - b.price);
+    const best = p.best && p.best.source !== p.source && p.best.price < p.price ? p.best : (sorted.length > 1 && sorted[0].source !== p.source ? sorted[0] : null);
+    const compareBlock = sorted.length > 1 ? `
+      <div class="sheet__compare">
+        <div class="sheet__compare-title">Где выгоднее <span class="badge badge--best">проверяем цены</span></div>
+        ${sorted.map((a, idx) => `
+          <button class="compare-row ${idx === 0 && best && best.price === a.price ? 'is-best' : ''}" type="button" data-buy-alt="${esc(a.href)}">
+            <span class="compare-row__src">${esc(a.source)}</span>
+            <span class="compare-row__price">${idx === 0 && best ? `<b>${money(a.price)}</b>` : money(a.price)}</span>
+            ${idx === 0 && best ? `<span class="compare-row__tag">лучшая цена</span>` : ''}
+          </button>`).join('')}
+      </div>` : '';
     $('#sheetContent').innerHTML = `
       <div class="sheet__hero">
         <img class="sheet__img" src="${esc(p.img || '')}" alt="" referrerpolicy="no-referrer">
@@ -375,13 +418,14 @@
         ${p.old ? `<s>${money(p.old)}</s>` : ''}
         ${d ? `<span class="badge badge--discount">−${d}%</span>` : ''}
       </div>
+      ${compareBlock}
       <div class="sheet__desc"><p>${esc(productDescription(p))}</p></div>
       <div class="sheet__actions">
-        <button class="btn btn--gold" type="button" data-buy="${p.id}"><svg class="ic"><use href="#i-bag"/></svg> Купить на ${esc(p.source)}</button>
+        <button class="btn btn--gold" type="button" data-buy="${best ? best.href : p.href}"><svg class="ic"><use href="#i-bag"/></svg> ${best ? `Купить на ${esc(best.source)} за ${money(best.price)}` : `Купить на ${esc(p.source)}`}</button>
         <button class="icon-btn ${isFav(p.id) ? 'is-active' : ''}" type="button" data-fav="${p.id}" aria-label="В избранное"><svg class="ic"><use href="#i-heart"/></svg></button>
         <button class="icon-btn" type="button" data-share="${p.id}" aria-label="Поделиться"><svg class="ic"><use href="#i-share"/></svg></button>
       </div>
-      <p class="sheet__note">Цена и наличие могут измениться. Переход — на ${esc(p.source)}.</p>`;
+      <p class="sheet__note">Цена и наличие могут измениться. Мы сравниваем Ozon, Wildberries, GroupPrice, Joom и AliExpress и показываем лучший вариант.</p>`;
     $('#productSheet').hidden = false;
     $('#sheetBackdrop').hidden = false;
     document.body.style.overflow = 'hidden';
@@ -600,6 +644,42 @@
     toastTimer = setTimeout(() => el.classList.remove('is-visible'), 2200);
   }
 
+  /* ---------------- спецэффекты ---------------- */
+  function confetti(x, y) {
+    const colors = ['#f6c56b', '#ff6b6b', '#3ddc84', '#7aa2ff', '#ff9f43', '#c084fc'];
+    const count = 26;
+    for (let i = 0; i < count; i++) {
+      const s = document.createElement('span');
+      s.className = 'confetti';
+      s.style.left = (x || window.innerWidth / 2) + 'px';
+      s.style.top = (y || window.innerHeight / 2) + 'px';
+      s.style.background = colors[i % colors.length];
+      const angle = Math.random() * Math.PI * 2;
+      const dist = 70 + Math.random() * 130;
+      s.style.setProperty('--dx', Math.cos(angle) * dist + 'px');
+      s.style.setProperty('--dy', (Math.sin(angle) * dist - 60) + 'px');
+      s.style.setProperty('--rot', (Math.random() * 720 - 360) + 'deg');
+      s.style.setProperty('--delay', (Math.random() * 0.12) + 's');
+      document.body.appendChild(s);
+      setTimeout(() => s.remove(), 1200);
+    }
+  }
+
+  function staggerCards(container) {
+    if (!container) return;
+    const cards = container.querySelectorAll('.card');
+    cards.forEach((c, i) => {
+      if (i > 40) return;
+      c.style.opacity = '0';
+      c.style.transform = 'translateY(14px) scale(.99)';
+      setTimeout(() => {
+        c.style.transition = 'opacity .35s ease, transform .35s ease';
+        c.style.opacity = '';
+        c.style.transform = '';
+      }, i * 18);
+    });
+  }
+
   /* ---------------- promo modal ---------------- */
   function daysToNewYear() {
     const now = new Date();
@@ -629,7 +709,10 @@
       if (fav) { e.preventDefault(); e.stopPropagation(); toggleFav(fav.dataset.fav, fav); return; }
 
       const buy = e.target.closest('[data-buy]');
-      if (buy) { e.preventDefault(); const p = byId(buy.dataset.buy); if (p) openLink(p.href); return; }
+      if (buy) { e.preventDefault(); const href = buy.dataset.buy; if (href && href.startsWith('http')) openLink(href); else { const p = byId(buy.dataset.buy); if (p) openLink(p.href); } return; }
+
+      const buyAlt = e.target.closest('[data-buy-alt]');
+      if (buyAlt) { e.preventDefault(); openLink(buyAlt.dataset.buyAlt); return; }
 
       const share = e.target.closest('[data-share]');
       if (share) { e.preventDefault(); shareProduct(share.dataset.share); return; }
