@@ -21,6 +21,7 @@
   const state = {
     view: 'home',
     category: 'Все',
+    tag: null,
     sort: 'price-asc',
     query: '',
     favorites: loadFavs(),
@@ -109,6 +110,7 @@
         </div>
         <div class="card__body">
           <span class="card__source">${esc(p.category)}</span>
+          ${p.tags && p.tags.length ? `<div class="card__tags">${p.tags.slice(0, 2).map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : ''}
           <h3 class="card__title">${esc(p.title)}</h3>
           <div class="card__meta">
             ${p.rating ? `<span class="card__rating"><svg class="ic"><use href="#i-star"/></svg>${p.rating.toFixed(1)}</span>` : '<span class="card__rating">Выбор редакции</span>'}
@@ -119,8 +121,25 @@
       </article>`;
   }
 
-  function renderGrid(el, items) {
-    el.innerHTML = items.map(cardHTML).join('');
+  function renderGrid(el, items, limit) {
+    const n = limit || 40;
+    el.innerHTML = items.slice(0, n).map(cardHTML).join('');
+    const btn = $('#loadMore');
+    if (btn) {
+      btn.hidden = items.length <= n;
+      btn.dataset.offset = String(n);
+    }
+  }
+
+  function renderGridAppend(el, items, offset, limit) {
+    const html = items.slice(offset, offset + (limit || 40)).map(cardHTML).join('');
+    el.insertAdjacentHTML('beforeend', html);
+    const btn = $('#loadMore');
+    if (btn) {
+      btn.hidden = (offset + (limit || 40)) >= items.length;
+      btn.dataset.offset = String(offset + (limit || 40));
+      btn.dataset.total = String(items.length);
+    }
   }
 
   function categories(withAll = true) {
@@ -168,7 +187,7 @@
           <div><h2>${esc(s.title)}</h2><p class="section__sub">${esc(s.sub)}</p></div>
           <button class="link" type="button" data-cat="${esc(s.cat)}">Все <svg class="ic"><use href="#i-chevron"/></svg></button>
         </div>
-        <div class="rail">${s.items.map(cardHTML).join('')}</div>
+        <div class="rail">${s.items.slice(0, 24).map(cardHTML).join('')}</div>
       </section>`).join('') + partnerSectionsHTML();
   }
 
@@ -206,7 +225,8 @@
   }
 
   function renderCatalog() {
-    const items = PRODUCTS.filter((p) => state.category === 'Все' || p.category === state.category);
+    let items = PRODUCTS.filter((p) => state.category === 'Все' || p.category === state.category);
+    if (state.tag) items = items.filter((p) => p.tags && p.tags.includes(state.tag));
     if (state.sort === 'price-asc') items.sort((a, b) => a.price - b.price);
     else if (state.sort === 'price-desc') items.sort((a, b) => b.price - a.price);
     else if (state.sort === 'rating') items.sort((a, b) => (b.rating || 0) - (a.rating || 0));
@@ -214,6 +234,15 @@
 
     $('#catalogTitle').textContent = state.category === 'Все' ? 'Все подарки' : state.category;
     $('#catalogChips').innerHTML = chipsHTML(state.category, 'cat');
+    const tagChips = tagsForCategory(state.category);
+    const tagWrap = $('#catalogTags');
+    if (tagWrap) {
+      tagWrap.innerHTML = (tagChips.length ? [null, ...tagChips] : []).map((t) => {
+        const isActive = !t ? !state.tag : state.tag === t;
+        return `<button class="chip chip--tag ${isActive ? 'is-active' : ''}" type="button" data-tag="${t || ''}">${t ? esc(t) : 'Все темы'}</button>`;
+      }).join('');
+      tagWrap.hidden = tagChips.length === 0;
+    }
     $('#catalogCount').textContent = items.length + ' идей';
     $('#sortBtn').textContent = {
       'price-asc': 'Сначала дешевле',
@@ -221,7 +250,17 @@
       rating: 'По рейтингу',
       discount: 'По скидке'
     }[state.sort];
-    renderGrid($('#catalogGrid'), items);
+    window.__catalogItems = items;
+    renderGrid($('#catalogGrid'), items, 40);
+  }
+
+  function tagsForCategory(cat) {
+    const counts = {};
+    PRODUCTS.forEach((p) => {
+      if (cat !== 'Все' && p.category !== cat) return;
+      (p.tags || []).forEach((t) => { counts[t] = (counts[t] || 0) + 1; });
+    });
+    return Object.keys(counts).filter((t) => counts[t] >= 3).sort((a, b) => counts[b] - counts[a]).slice(0, 12);
   }
 
   function renderFavorites() {
@@ -253,6 +292,7 @@
 
   function openCatalog(cat) {
     state.category = cat || 'Все';
+    state.tag = null;
     state.sort = 'price-asc';
     showView('catalog');
   }
@@ -320,6 +360,7 @@
         ${p.rating ? `<span class="pill"><svg class="ic"><use href="#i-star"/></svg>${p.rating.toFixed(1)}</span>` : ''}
         <span class="pill">${esc(p.category)}</span>
         <span class="pill">${esc(p.source)}</span>
+        ${(p.tags || []).slice(0, 3).map((t) => `<span class="pill pill--tag">${esc(t)}</span>`).join('')}
       </div>
       <div class="sheet__price">
         <b>${money(p.price)}</b>
@@ -597,6 +638,12 @@
       const cat = e.target.closest('[data-cat]');
       if (cat) { e.preventDefault(); openCatalog(cat.dataset.cat); return; }
 
+      const tag = e.target.closest('[data-tag]');
+      if (tag) { e.preventDefault(); state.tag = tag.dataset.tag || null; renderCatalog(); return; }
+
+      const more = e.target.closest('#loadMore');
+      if (more) { e.preventDefault(); const items = window.__catalogItems || []; renderGridAppend($('#catalogGrid'), items, Number(more.dataset.offset || 0), 40); return; }
+
       const quiz = e.target.closest('[data-open-quiz]');
       if (quiz) { e.preventDefault(); openQuiz(); return; }
 
@@ -652,16 +699,16 @@
     const root = $('#snow');
     if (!root || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const frag = document.createDocumentFragment();
-    for (let i = 0; i < 28; i++) {
+    for (let i = 0; i < 42; i++) {
       const s = document.createElement('i');
       s.style.left = Math.random() * 100 + 'vw';
-      s.style.animationDuration = 7 + Math.random() * 9 + 's';
-      s.style.animationDelay = -Math.random() * 12 + 's';
-      const size = 2 + Math.random() * 3;
+      s.style.animationDuration = 8 + Math.random() * 12 + 's';
+      s.style.animationDelay = -Math.random() * 16 + 's';
+      const size = 2 + Math.random() * 3.2;
       s.style.width = size + 'px';
       s.style.height = size + 'px';
-      s.style.opacity = 0.25 + Math.random() * 0.5;
-      s.style.setProperty('--drift', (Math.random() * 80 - 40) + 'px');
+      s.style.opacity = 0.2 + Math.random() * 0.45;
+      s.style.setProperty('--drift', (Math.random() * 120 - 60) + 'px');
       frag.appendChild(s);
     }
     root.appendChild(frag);
