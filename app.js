@@ -1,13 +1,21 @@
 (() => {
   'use strict';
 
-  const PRODUCTS = (window.NP_PRODUCTS || []).map((p, i) => ({
-    ...p,
-    id: p.id || 'p' + i,
-    price: Number(p.price) || 0,
-    old: p.old ? Number(p.old) : null,
-    rating: p.rating ? Number(p.rating) : null
-  }));
+  const PRODUCTS = ((window.NP_PRODUCTS || []).concat(window.NP_PRODUCTS2 || [])).map((raw, i) => {
+    const p = (Array.isArray(raw) ? {
+      id: raw[0], title: raw[1], price: raw[2], old: raw[3], rating: raw[4], reviews: raw[5],
+      img: raw[6], href: raw[7], source: raw[8], category: raw[9],
+      altPrices: Array.isArray(raw[10]) ? raw[10].map((a) => ({ source: a[0], price: a[1], href: a[2] })) : undefined,
+      tags: Array.isArray(raw[11]) ? raw[11] : undefined
+    } : raw);
+    return {
+      ...p,
+      id: p.id || 'p' + i,
+      price: Number(p.price) || 0,
+      old: p.old ? Number(p.old) : null,
+      rating: p.rating ? Number(p.rating) : null
+    };
+  });
   const PARTNERS = window.NP_PARTNERS || [];
 
   const $ = (sel, root = document) => root.querySelector(sel);
