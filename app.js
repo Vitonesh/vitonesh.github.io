@@ -2,13 +2,18 @@
   'use strict';
 
   const PRODUCTS = ((window.NP_PRODUCTS || []).concat(window.NP_PRODUCTS2 || [])).map((raw, i) => {
-    const p = (Array.isArray(raw) ? {
-      id: raw[0], title: raw[1], price: raw[2], old: raw[3], rating: raw[4], reviews: raw[5],
-      img: raw[6], href: raw[7], source: raw[8], category: raw[9],
-      altPrices: Array.isArray(raw[10]) ? raw[10].map((a) => ({ source: a[0], price: a[1], href: a[2] })) : undefined,
-      tags: Array.isArray(raw[11]) ? raw[11] : undefined,
-      best: Array.isArray(raw[12]) ? { source: raw[12][0], price: raw[12][1], href: raw[12][2] } : undefined
-    } : raw);
+    const p = (Array.isArray(raw) ? (() => {
+      const altArr = raw[10];
+      const tagsArr = raw[11];
+      const last = raw[12] !== undefined ? raw[12] : (raw[11] !== undefined && Array.isArray(raw[11]) && raw[11].length === 3 && typeof raw[11][0] === 'string' && typeof raw[11][1] === 'number' ? raw[11] : undefined);
+      return {
+        id: raw[0], title: raw[1], price: raw[2], old: raw[3], rating: raw[4], reviews: raw[5],
+        img: raw[6], href: raw[7], source: raw[8], category: raw[9],
+        altPrices: Array.isArray(altArr) ? altArr.map((a) => ({ source: a[0], price: a[1], href: a[2] })) : undefined,
+        tags: Array.isArray(tagsArr) && !(last === tagsArr) ? tagsArr : undefined,
+        best: Array.isArray(last) && last.length === 3 && typeof last[0] === 'string' ? { source: last[0], price: last[1], href: last[2] } : undefined
+      };
+    })() : raw);
     return {
       ...p,
       id: p.id || 'p' + i,
@@ -104,17 +109,21 @@
   function cardHTML(p) {
     const d = discount(p);
     const fav = isFav(p.id);
-    const best = p.best && p.best.source !== p.source && p.best.price < p.price;
-    const savePct = best ? Math.round((1 - p.best.price / p.price) * 100) : 0;
+    const better = p.best && p.best.source !== p.source && p.best.price < p.price ? p.best : (p.altPrices && p.altPrices.length ? p.altPrices.reduce((m, x) => (x.price < m.price ? x : m), { price: p.price, source: p.source, href: p.href }) : null);
+    const betterThanOwn = better && better.price < p.price;
+    const showPrice = better && better.price < p.price ? better.price : p.price;
+    const showSource = better && better.price < p.price ? better.source : p.source;
+    const savePct = betterThanOwn ? Math.round((1 - better.price / p.price) * 100) : 0;
+    const buyHref = betterThanOwn ? better.href : p.href;
     return `
-      <article class="card ${best ? 'is-best' : ''}" data-open="${p.id}" tabindex="0" role="button" aria-label="${esc(p.title)}">
+      <article class="card ${betterThanOwn ? 'is-best' : ''}" data-open="${p.id}" tabindex="0" role="button" aria-label="${esc(p.title)}">
         <div class="card__media">
           <div class="card__fallback"><svg class="ic"><use href="#i-gift"/></svg></div>
           <img class="card__img" src="${esc(p.img || '')}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">
           <div class="card__badges">
             ${d ? `<span class="badge badge--discount">−${d}%</span>` : ''}
-            ${best ? `<span class="badge badge--best">выгодно −${savePct}%</span>` : ''}
-            <span class="badge badge--source ${sourceClass(p)}">${esc(p.source)}</span>
+            ${betterThanOwn ? `<span class="badge badge--best">лучшая цена −${savePct}%</span>` : ''}
+            <span class="badge badge--source ${sourceClass(p)}">${esc(showSource)}</span>
           </div>
           <button class="card__fav ${fav ? 'is-active' : ''}" type="button" data-fav="${p.id}" aria-label="${fav ? 'Убрать из избранного' : 'В избранное'}" aria-pressed="${fav}">
             <svg class="ic"><use href="#i-heart"/></svg>
@@ -126,10 +135,10 @@
           <h3 class="card__title">${esc(p.title)}</h3>
           <div class="card__meta">
             ${p.rating ? `<span class="card__rating"><svg class="ic"><use href="#i-star"/></svg>${p.rating.toFixed(1)}</span>` : '<span class="card__rating">Выбор редакции</span>'}
+            ${betterThanOwn ? `<span class="card__rating card__rating--offer">${esc(showSource)}</span>` : ''}
           </div>
-          <div class="card__price"><b>${money(p.price)}</b>${p.old ? `<s>${money(p.old)}</s>` : ''}</div>
-          ${best ? `<div class="card__best">Лучшая цена у <b>${esc(p.best.source)}</b> — ${money(p.best.price)} <span class="card__cheaper-tag">где выгоднее</span></div>` : ''}
-          ${!best && p.altPrices && p.altPrices.length ? `<div class="card__cheaper">ещё ${p.altPrices.slice(0, 2).map((a) => `${esc(a.source)} ${money(a.price)}`).join(' · ')} <span class="card__cheaper-tag">где выгоднее</span></div>` : ''}
+          <div class="card__price"><b>${money(showPrice)}</b>${p.old ? `<s>${money(p.old)}</s>` : ''}</div>
+          <div class="card__buy btn btn--mini" data-buy="${esc(buyHref)}">Купить на ${esc(showSource)}</div>
         </div>
       </article>`;
   }
